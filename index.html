@@ -9,7 +9,7 @@
       --bg: #f4f6f9;
       --card: #ffffff;
       --primary: #2563eb;
-      --primary-hover: #1d4ed8;
+      --secondary: #10b981;
       --text: #1e293b;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -122,7 +122,52 @@
       font-size: 36px;
       font-weight: 800;
       color: var(--primary);
+      margin-bottom: 18px;
     }
+
+    /* Диаграмма */
+    .chart-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--border);
+      margin-bottom: 14px;
+    }
+
+    .chart-material {
+      background-color: var(--primary);
+      transition: width 0.2s ease;
+    }
+
+    .chart-machine {
+      background-color: var(--secondary);
+      transition: width 0.2s ease;
+    }
+
+    .chart-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text);
+      gap: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot-material { background-color: var(--primary); }
+    .dot-machine { background-color: var(--secondary); }
 
     .note {
       font-size: 12px;
@@ -139,20 +184,20 @@
     <h1>Расчёт 3D-печати</h1>
     <p class="subtitle">Укажите параметры модели из слайсера</p>
 
-    <!-- Вес модели -->
+    <!-- Вес модели до 2000 г -->
     <div class="control-group">
       <div class="label-row">
         <label for="weightNum">Вес модели (г)</label>
         <input type="number" id="weightNum" class="number-input" min="1" max="2000" value="50">
       </div>
-      <input type="range" id="weightRange" min="1" max="1000" value="50">
+      <input type="range" id="weightRange" min="1" max="2000" value="50">
       <div class="range-limits">
         <span>1 г</span>
-        <span>1000 г</span>
+        <span>2000 г</span>
       </div>
     </div>
 
-    <!-- Время печати -->
+    <!-- Время печати до 100 ч -->
     <div class="control-group">
       <div class="label-row">
         <label for="timeNum">Время печати (ч)</label>
@@ -165,10 +210,26 @@
       </div>
     </div>
 
-    <!-- Итоговая цена -->
+    <!-- Итоговая цена и диаграмма -->
     <div class="result-box">
       <div class="result-label">Ориентировочная стоимость</div>
       <div class="result-price" id="totalPrice">160 ₽</div>
+
+      <div class="chart-bar">
+        <div class="chart-material" id="materialBar" style="width: 70%;"></div>
+        <div class="chart-machine" id="machineBar" style="width: 30%;"></div>
+      </div>
+
+      <div class="chart-legend">
+        <div class="legend-item">
+          <span class="dot dot-material"></span>
+          <span>Материал: <strong id="materialPrice">113 ₽</strong></span>
+        </div>
+        <div class="legend-item">
+          <span class="dot dot-machine"></span>
+          <span>Работа принтера: <strong id="machinePrice">48 ₽</strong></span>
+        </div>
+      </div>
     </div>
 
     <p class="note">Точная стоимость подтверждается после проверки 3D-модели</p>
@@ -177,39 +238,56 @@
   <script>
     // Скрытые тарифы
     const FILAMENT_PRICE_PER_KG = 1500; // руб/кг
-    const POWER_KW = 0.1;               // 100 Вт (среднее потребление с запасом)
+    const POWER_KW = 0.1;               // 100 Вт
     const ELECTRICITY_TARIFF = 8.5;     // руб/кВт·ч
-    const DEPRECIATION_PER_HOUR = 15;   // руб/час амортизация
-    const MARKUP = 1.5;                 // коэффициент наценки
+    const DEPRECIATION_PER_HOUR = 15;   // руб/час
+    const MARKUP = 1.5;                 // наценка 1.5
 
     const weightNum = document.getElementById('weightNum');
     const weightRange = document.getElementById('weightRange');
     const timeNum = document.getElementById('timeNum');
     const timeRange = document.getElementById('timeRange');
+
     const totalPriceEl = document.getElementById('totalPrice');
+    const materialPriceEl = document.getElementById('materialPrice');
+    const machinePriceEl = document.getElementById('machinePrice');
+    const materialBar = document.getElementById('materialBar');
+    const machineBar = document.getElementById('machineBar');
 
     function calculate() {
       const weight = parseFloat(weightNum.value) || 0;
       const hours = parseFloat(timeNum.value) || 0;
 
-      const materialCost = (weight / 1000) * FILAMENT_PRICE_PER_KG;
-      const electricityCost = hours * POWER_KW * ELECTRICITY_TARIFF;
-      const depreciationCost = hours * DEPRECIATION_PER_HOUR;
+      // Себестоимость с наценкой 1.5 внутри каждого блока
+      const materialClient = ((weight / 1000) * FILAMENT_PRICE_PER_KG) * MARKUP;
+      const machineClient = (hours * (POWER_KW * ELECTRICITY_TARIFF + DEPRECIATION_PER_HOUR)) * MARKUP;
 
-      const baseCost = materialCost + electricityCost + depreciationCost;
-      const finalPrice = Math.round(baseCost * MARKUP);
+      const total = Math.round(materialClient + machineClient);
+      const matRounded = Math.round(materialClient);
+      const machRounded = Math.max(0, total - matRounded); // чтобы суммы идеально сходились
 
-      totalPriceEl.textContent = finalPrice.toLocaleString('ru-RU') + ' ₽';
+      totalPriceEl.textContent = total.toLocaleString('ru-RU') + ' ₽';
+      materialPriceEl.textContent = matRounded.toLocaleString('ru-RU') + ' ₽';
+      machinePriceEl.textContent = machRounded.toLocaleString('ru-RU') + ' ₽';
+
+      // Пропорции диаграммы
+      if (total > 0) {
+        const matPercent = (materialClient / (materialClient + machineClient)) * 100;
+        materialBar.style.width = matPercent.toFixed(1) + '%';
+        machineBar.style.width = (100 - matPercent).toFixed(1) + '%';
+      } else {
+        materialBar.style.width = '50%';
+        machineBar.style.width = '50%';
+      }
     }
 
-    // Синхронизация ползунков и полей ввода
     weightRange.addEventListener('input', () => {
       weightNum.value = weightRange.value;
       calculate();
     });
 
     weightNum.addEventListener('input', () => {
-      weightRange.value = Math.min(weightNum.value, 1000);
+      weightRange.value = Math.min(weightNum.value, 2000);
       calculate();
     });
 
@@ -223,7 +301,6 @@
       calculate();
     });
 
-    // Первый расчёт при загрузке
     calculate();
   </script>
 
